@@ -1,0 +1,138 @@
+---
+# roles/nginx/tasks/main.yaml
+# Installs and configures NGINX on Debian and CentOS/RHEL systems
+
+# ── Installation ──────────────────────────────────────────────────────────────
+
+- name: "[Debian] Install NGINX"
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+  when: ansible_os_family == "Debian"
+  notify: Restart NGINX
+
+- name: "[CentOS] Install NGINX"
+  ansible.builtin.yum:
+    name: nginx
+    state: present
+    enablerepo: epel
+  when: ansible_os_family == "RedHat"
+  notify: Restart NGINX
+
+# ── Directory Setup ───────────────────────────────────────────────────────────
+
+- name: Create web root directory
+  ansible.builtin.file:
+    path: "{{ nginx.document_root }}"
+    state: directory
+    owner: "{{ 'www-data' if ansible_os_family == 'Debian' else 'nginx' }}"
+    group: "{{ 'www-data' if ansible_os_family == 'Debian' else 'nginx' }}"
+    mode: "0755"
+
+# ── NGINX Configuration ───────────────────────────────────────────────────────
+
+- name: Deploy NGINX main configuration
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+    validate: "nginx -t -c %s"
+  notify: Restart NGINX
+
+- name: Deploy virtual host configuration (Debian)
+  ansible.builtin.template:
+    src: vhost.conf.j2
+    dest: "/etc/nginx/sites-available/{{ nginx.server_name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_os_family == "Debian"
+  notify: Restart NGINX
+
+- name: Enable virtual host (Debian)
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ nginx.server_name }}.conf"
+    dest: "/etc/nginx/sites-enabled/{{ nginx.server_name }}.conf"
+    state: link
+  when: ansible_os_family == "Debian"
+  notify: Restart NGINX
+
+- name: Deploy virtual host configuration (CentOS - conf.d)
+  ansible.builtin.template:
+    src: vhost.conf.j2
+    dest: "/etc/nginx/conf.d/{{ nginx.server_name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_os_family == "RedHat"
+  notify: Restart NGINX
+
+- name: Remove default NGINX site (Debian)
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  when: ansible_os_family == "Debian"
+  notify: Restart NGINX
+
+# ── Sample Static Site ────────────────────────────────────────────────────────
+
+- name: Deploy sample index.html
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: "{{ nginx.document_root }}/index.html"
+    owner: "{{ 'www-data' if ansible_os_family == 'Debian' else 'nginx' }}"
+    group: "{{ 'www-data' if ansible_os_family == 'Debian' else 'nginx' }}"
+    mode: "0644"
+  when: nginx.deploy_sample_site | bool
+
+# ── Firewall ──────────────────────────────────────────────────────────────────
+
+- name: "[Debian] Allow HTTP/HTTPS through UFW"
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop:
+    - "{{ nginx.port }}"
+    - "{{ nginx.ssl_port }}"
+  when:
+    - ansible_os_family == "Debian"
+    - firewall.enabled | bool
+
+- name: "[CentOS] Allow HTTP/HTTPS through firewalld"
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop:
+    - http
+    - https
+  when:
+    - ansible_os_family == "RedHat"
+    - firewall.enabled | bool
+
+# ── Service ───────────────────────────────────────────────────────────────────
+
+- name: Enable and start NGINX
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started
+
+- name: Verify NGINX is running and responding
+  ansible.builtin.uri:
+    url: "http://localhost:{{ nginx.port }}/"
+    status_code: 200
+  register: nginx_check
+  retries: 3
+  delay: 5
+  until: nginx_check.status == 200
+
+- name: Print NGINX status
+  ansible.builtin.debug:
+    msg: "✅ NGINX is running on {{ inventory_hostname }} at port {{ nginx.port }}"

@@ -1,0 +1,25 @@
+---
+# roles/motd/tasks/main.yaml
+# Sets the Message of the Day on all managed hosts
+
+- name: Deploy MOTD from template
+  ansible.builtin.template:
+    src: motd.j2
+    dest: /etc/motd
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Disable default dynamic MOTD scripts (Debian/Ubuntu)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    mode: "0644"
+  loop:
+    - /etc/update-motd.d/10-uname
+    - /etc/update-motd.d/50-motd-news
+  failed_when: false
+  when: ansible_os_family == "Debian"
+
+- name: Print MOTD confirmation
+  ansible.builtin.debug:
+    msg: "✅ MOTD set to: '{{ motd.message }}' on {{ inventory_hostname }}"

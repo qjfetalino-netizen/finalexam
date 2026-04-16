@@ -1,0 +1,14 @@
+## roles/grafana/templates/datasource.yml.j2
+## Managed by Ansible — auto-provisions Prometheus as a Grafana datasource
+
+apiVersion: 1
+
+datasources:
+  - name:      Prometheus
+    type:      prometheus
+    access:    proxy
+    url:       "http://{{ hostvars[groups['monitoring'][0]]['ansible_host'] }}:{{ prometheus.port }}"
+    isDefault: true
+    editable:  false
+    jsonData:
+      timeInterval: "{{ prometheus.scrape_interval }}"

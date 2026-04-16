@@ -1,0 +1,57 @@
+---
+# =============================================================================
+# inventory/hosts.yaml — Structured Inventory File
+# =============================================================================
+# Groups:
+#   webservers  → hosts running NGINX (Ubuntu + CentOS)
+#   monitoring  → host running Prometheus
+#   dashboards  → host running Grafana
+#   all_nodes   → all managed hosts (Node Exporter on each)
+# =============================================================================
+
+all:
+  vars:
+    ansible_ssh_private_key_file: /home/zerojay/.ssh/id_ed25519
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=no"
+
+  children:
+
+    # ── Web / Enterprise Service Layer ──────────────────────────────────────
+    webservers:
+      hosts:
+        ubuntu-web:
+          ansible_host: 192.168.56.101
+          ansible_user: zerojay
+          ansible_python_interpreter: /usr/bin/python3
+          os_family: "Debian"
+
+        centos-web:
+          ansible_host: 192.168.56.105
+          ansible_user: zerojay
+          ansible_python_interpreter: /usr/bin/python3
+          os_family: "RedHat"
+
+    # ── Monitoring Layer — Prometheus ────────────────────────────────────────
+    monitoring:
+      hosts:
+        prometheus-server:
+          ansible_host: 192.168.56.102
+          ansible_user: zerojay
+          ansible_python_interpreter: /usr/bin/python3
+          os_family: "Debian"
+
+    # ── Dashboard Layer — Grafana ────────────────────────────────────────────
+    dashboards:
+      hosts:
+        grafana-server:
+          ansible_host: 192.168.56.102
+          ansible_user: zerojay
+          ansible_python_interpreter: /usr/bin/python3
+          os_family: "Debian"
+
+    # ── Node Exporter — runs on ALL managed hosts ────────────────────────────
+    all_nodes:
+      children:
+        webservers:
+        monitoring:
+        dashboards:

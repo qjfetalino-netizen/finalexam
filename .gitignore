@@ -1,0 +1,10 @@
+*.retry
+*.pyc
+__pycache__/
+.vagrant/
+.env
+*.log
+*.pem
+*.key
+*.vault
+secret_vars/

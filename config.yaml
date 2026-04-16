@@ -1,0 +1,77 @@
+---
+# =============================================================================
+# config.yaml — Main Configuration Input File
+# Final Exam — Ansible Infrastructure Automation
+# =============================================================================
+
+# --------------------------------------------------------------------------
+# Global Settings
+# --------------------------------------------------------------------------
+ansible_user: "zerojay"
+ansible_ssh_private_key_file: "/home/zerojay/.ssh/id_ed25519"
+ansible_become: true
+ansible_become_method: sudo
+
+# --------------------------------------------------------------------------
+# MOTD Configuration
+# --------------------------------------------------------------------------
+motd:
+  message: "Ansible Managed by zerojay"
+
+# --------------------------------------------------------------------------
+# Enterprise Service: NGINX Web Server
+# --------------------------------------------------------------------------
+nginx:
+  enabled: true
+  port: 80
+  ssl_port: 443
+  server_name: "example.local"
+  worker_processes: "auto"
+  worker_connections: 1024
+  deploy_sample_site: true
+  document_root: "/var/www/html"
+
+# --------------------------------------------------------------------------
+# Monitoring Stack: Prometheus + Grafana
+# --------------------------------------------------------------------------
+prometheus:
+  enabled: true
+  version: "2.51.0"
+  port: 9090
+  retention_time: "15d"
+  storage_path: "/var/lib/prometheus"
+  scrape_interval: "15s"
+  evaluation_interval: "15s"
+  node_exporter:
+    enabled: true
+    version: "1.7.0"
+    port: 9100
+
+grafana:
+  enabled: true
+  version: "10.4.0"
+  port: 3000
+  admin_user: "admin"
+  admin_password: "SecurePass123!"
+  prometheus_datasource: true
+
+# --------------------------------------------------------------------------
+# Docker / Containerization (Extra Points)
+# --------------------------------------------------------------------------
+containerization:
+  enabled: true
+  docker_network: "monitoring_net"
+  compose_project: "monitoring"
+
+# --------------------------------------------------------------------------
+# Firewall Settings
+# --------------------------------------------------------------------------
+firewall:
+  enabled: true
+  allowed_ports:
+    - 22      # SSH
+    - 80      # HTTP (NGINX)
+    - 443     # HTTPS (NGINX)
+    - 9090    # Prometheus
+    - 9100    # Node Exporter
+    - 3000    # Grafana

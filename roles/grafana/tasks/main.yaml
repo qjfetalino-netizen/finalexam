@@ -1,0 +1,145 @@
+---
+# roles/grafana/tasks/main.yaml
+# Installs Grafana on Debian and CentOS/RHEL systems
+
+# ── Debian / Ubuntu ───────────────────────────────────────────────────────────
+
+- name: "[Debian] Install prerequisites"
+  ansible.builtin.apt:
+    name:
+      - apt-transport-https
+      - software-properties-common
+      - wget
+      - gnupg2
+    state: present
+    update_cache: true
+  when: ansible_os_family == "Debian"
+
+- name: "[Debian] Add Grafana GPG key"
+  ansible.builtin.shell: |
+    wget -q -O - https://apt.grafana.com/gpg.key | gpg --dearmor | \
+    tee /usr/share/keyrings/grafana.gpg > /dev/null
+  args:
+    creates: /usr/share/keyrings/grafana.gpg
+  when: ansible_os_family == "Debian"
+
+- name: "[Debian] Add Grafana APT repository"
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/grafana.gpg] https://apt.grafana.com stable main"
+    state: present
+    filename: grafana
+  when: ansible_os_family == "Debian"
+
+- name: "[Debian] Install Grafana"
+  ansible.builtin.apt:
+    name: "grafana={{ grafana.version }}"
+    state: present
+    update_cache: true
+  when:
+    - ansible_os_family == "Debian"
+    - not containerization.enabled | bool
+  notify: Restart Grafana
+
+# ── CentOS / RHEL ─────────────────────────────────────────────────────────────
+
+- name: "[CentOS] Add Grafana YUM repository"
+  ansible.builtin.yum_repository:
+    name: grafana
+    description: Grafana repository
+    baseurl: "https://rpm.grafana.com"
+    repo_gpgcheck: true
+    enabled: true
+    gpgcheck: true
+    gpgkey: "https://rpm.grafana.com/gpg.key"
+    sslverify: true
+    sslcacert: /etc/pki/tls/certs/ca-bundle.crt
+  when: ansible_os_family == "RedHat"
+
+- name: "[CentOS] Install Grafana"
+  ansible.builtin.yum:
+    name: "grafana-{{ grafana.version }}"
+    state: present
+  when:
+    - ansible_os_family == "RedHat"
+    - not containerization.enabled | bool
+  notify: Restart Grafana
+
+# ── Configuration ─────────────────────────────────────────────────────────────
+
+- name: Create Grafana provisioning directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+  loop:
+    - /etc/grafana/provisioning/datasources
+    - /etc/grafana/provisioning/dashboards
+    - /var/lib/grafana/dashboards
+  when: not containerization.enabled | bool
+
+- name: Deploy Grafana configuration
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    owner: grafana
+    group: grafana
+    mode: "0640"
+    backup: true
+  notify: Restart Grafana
+  when: not containerization.enabled | bool
+
+- name: Provision Prometheus datasource in Grafana
+  ansible.builtin.template:
+    src: datasource.yml.j2
+    dest: /etc/grafana/provisioning/datasources/prometheus.yml
+    owner: grafana
+    group: grafana
+    mode: "0644"
+  notify: Restart Grafana
+  when: grafana.prometheus_datasource | bool
+
+# ── Firewall ──────────────────────────────────────────────────────────────────
+
+- name: "[Debian] Open Grafana port"
+  community.general.ufw:
+    rule: allow
+    port: "{{ grafana.port }}"
+    proto: tcp
+  when:
+    - ansible_os_family == "Debian"
+    - firewall.enabled | bool
+
+- name: "[CentOS] Open Grafana port"
+  ansible.posix.firewalld:
+    port: "{{ grafana.port }}/tcp"
+    permanent: true
+    state: enabled
+    immediate: true
+  when:
+    - ansible_os_family == "RedHat"
+    - firewall.enabled | bool
+
+# ── Service ───────────────────────────────────────────────────────────────────
+
+- name: Enable and start Grafana
+  ansible.builtin.systemd:
+    name: grafana-server
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not containerization.enabled | bool
+
+- name: Wait for Grafana to be ready
+  ansible.builtin.uri:
+    url: "http://localhost:{{ grafana.port }}/api/health"
+    status_code: 200
+  register: grafana_check
+  retries: 10
+  delay: 5
+  until: grafana_check.status == 200
+
+- name: Print Grafana status
+  ansible.builtin.debug:
+    msg: "✅ Grafana is running on {{ inventory_hostname }}:{{ grafana.port }}"

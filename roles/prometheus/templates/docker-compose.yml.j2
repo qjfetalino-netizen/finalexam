@@ -1,0 +1,78 @@
+## roles/prometheus/templates/docker-compose.yml.j2
+## Managed by Ansible — Do NOT edit manually
+## Extra Credit: Containerized Monitoring Stack
+
+version: '3.8'
+
+networks:
+  {{ containerization.docker_network }}:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+services:
+
+  # ── Prometheus ──────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v{{ prometheus.version }}
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "{{ prometheus.port }}:9090"
+    volumes:
+      - /etc/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time={{ prometheus.retention_time }}'
+      - '--web.enable-lifecycle'
+    networks:
+      - {{ containerization.docker_network }}
+    labels:
+      - "managed_by=ansible"
+
+  # ── Grafana ─────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:{{ grafana.version }}
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "{{ grafana.port }}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER:     "{{ grafana.admin_user }}"
+      GF_SECURITY_ADMIN_PASSWORD: "{{ grafana.admin_password }}"
+      GF_USERS_ALLOW_SIGN_UP:     "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - /etc/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - {{ containerization.docker_network }}
+    labels:
+      - "managed_by=ansible"
+
+  # ── Node Exporter ────────────────────────────────────────────────────────────
+  node_exporter:
+    image: prom/node-exporter:v{{ prometheus.node_exporter.version }}
+    container_name: node_exporter
+    restart: unless-stopped
+    ports:
+      - "{{ prometheus.node_exporter.port }}:9100"
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.rootfs=/rootfs'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    networks:
+      - {{ containerization.docker_network }}
+    labels:
+      - "managed_by=ansible"

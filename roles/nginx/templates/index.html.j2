@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ nginx.server_name }} — Ansible Deployed</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        .card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 3rem;
+            max-width: 600px;
+            text-align: center;
+        }
+        h1 { color: #38bdf8; font-size: 2rem; margin-bottom: 1rem; }
+        p  { color: #94a3b8; line-height: 1.6; margin-bottom: 0.5rem; }
+        .badge {
+            display: inline-block;
+            background: #0ea5e9;
+            color: #fff;
+            padding: 0.25rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🚀 NGINX is Running!</h1>
+        <p><strong>Host:</strong> {{ inventory_hostname }}</p>
+        <p><strong>Server Name:</strong> {{ nginx.server_name }}</p>
+        <p><strong>OS Family:</strong> {{ ansible_os_family }}</p>
+        <p><strong>Deployed by:</strong> {{ motd.message }}</p>
+        <p><strong>Timestamp:</strong> {{ ansible_date_time.iso8601 }}</p>
+        <span class="badge">Ansible Managed</span>
+    </div>
+</body>
+</html>

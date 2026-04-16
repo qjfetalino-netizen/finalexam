@@ -1,0 +1,38 @@
+## roles/prometheus/templates/prometheus.yml.j2
+## Managed by Ansible — Do NOT edit manually
+
+global:
+  scrape_interval:     {{ prometheus.scrape_interval }}
+  evaluation_interval: {{ prometheus.evaluation_interval }}
+  external_labels:
+    monitor: 'ansible-managed'
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:{{ prometheus.port }}']
+
+  # Node Exporter — all managed hosts
+  - job_name: 'node_exporter'
+    static_configs:
+      - targets:
+{% for host in groups['all_nodes'] %}
+          - '{{ hostvars[host]['ansible_host'] }}:{{ prometheus.node_exporter.port }}'
+{% endfor %}
+
+  # NGINX metrics (via stub_status)
+  - job_name: 'nginx'
+    static_configs:
+      - targets:
+{% for host in groups['webservers'] %}
+          - '{{ hostvars[host]['ansible_host'] }}:{{ nginx.port }}'
+{% endfor %}

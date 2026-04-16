@@ -1,0 +1,152 @@
+---
+# =============================================================================
+# site.yaml — Main Ansible Playbook
+# Final Exam — Ansible Infrastructure Automation
+# =============================================================================
+# Usage:
+#   ansible-playbook -i inventory/hosts.yaml site.yaml
+#   ansible-playbook -i inventory/hosts.yaml site.yaml --tags nginx
+#   ansible-playbook -i inventory/hosts.yaml site.yaml --tags monitoring
+# =============================================================================
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLAY 1 — Apply MOTD to ALL managed hosts
+# ─────────────────────────────────────────────────────────────────────────────
+- name: "PLAY 1 | Configure MOTD on all hosts"
+  hosts: all_nodes
+  become: true
+  vars_files:
+    - config.yaml
+  tags: [motd, always]
+
+  tasks:
+    - name: Set Message of the Day
+      ansible.builtin.template:
+        src: roles/motd/templates/motd.j2
+        dest: /etc/motd
+        owner: root
+        group: root
+        mode: "0644"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLAY 2 — Install & Configure NGINX (Enterprise Service)
+#          Works on Debian (apt) and CentOS (yum/dnf)
+# ─────────────────────────────────────────────────────────────────────────────
+- name: "PLAY 2 | Install and configure NGINX web server"
+  hosts: webservers
+  become: true
+  vars_files:
+    - config.yaml
+  tags: [nginx, enterprise]
+
+  pre_tasks:
+    - name: Update apt cache (Debian/Ubuntu)
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    - name: Install EPEL repository (CentOS/RHEL)
+      ansible.builtin.yum:
+        name: epel-release
+        state: present
+      when: ansible_os_family == "RedHat"
+
+  roles:
+    - role: nginx
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLAY 3 — Install Node Exporter on ALL hosts (metrics collection)
+# ─────────────────────────────────────────────────────────────────────────────
+- name: "PLAY 3 | Install Node Exporter on all managed hosts"
+  hosts: all_nodes
+  become: true
+  vars_files:
+    - config.yaml
+  tags: [monitoring, node_exporter]
+
+  tasks:
+    - name: Create prometheus system group
+      ansible.builtin.group:
+        name: prometheus
+        system: true
+        state: present
+
+    - name: Create prometheus system user
+      ansible.builtin.user:
+        name: prometheus
+        group: prometheus
+        system: true
+        shell: /sbin/nologin
+        create_home: false
+        state: present
+
+    - name: Download Node Exporter binary
+      ansible.builtin.get_url:
+        url: "https://github.com/prometheus/node_exporter/releases/download/v{{ prometheus.node_exporter.version }}/node_exporter-{{ prometheus.node_exporter.version }}.linux-amd64.tar.gz"
+        dest: "/tmp/node_exporter-{{ prometheus.node_exporter.version }}.tar.gz"
+        mode: "0644"
+
+    - name: Extract Node Exporter
+      ansible.builtin.unarchive:
+        src: "/tmp/node_exporter-{{ prometheus.node_exporter.version }}.tar.gz"
+        dest: /tmp/
+        remote_src: true
+
+    - name: Install Node Exporter binary
+      ansible.builtin.copy:
+        src: "/tmp/node_exporter-{{ prometheus.node_exporter.version }}.linux-amd64/node_exporter"
+        dest: /usr/local/bin/node_exporter
+        owner: prometheus
+        group: prometheus
+        mode: "0755"
+        remote_src: true
+
+    - name: Deploy Node Exporter systemd service
+      ansible.builtin.template:
+        src: roles/prometheus/templates/node_exporter.service.j2
+        dest: /etc/systemd/system/node_exporter.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd and restart node_exporter
+
+    - name: Enable and start Node Exporter
+      ansible.builtin.systemd:
+        name: node_exporter
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Reload systemd and restart node_exporter
+      ansible.builtin.systemd:
+        name: node_exporter
+        state: restarted
+        daemon_reload: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLAY 4 — Install & Configure Prometheus (on dedicated monitoring host)
+# ─────────────────────────────────────────────────────────────────────────────
+- name: "PLAY 4 | Install and configure Prometheus"
+  hosts: monitoring
+  become: true
+  vars_files:
+    - config.yaml
+  tags: [monitoring, prometheus]
+
+  roles:
+    - role: prometheus
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PLAY 5 — Install & Configure Grafana (on dedicated dashboard host)
+# ─────────────────────────────────────────────────────────────────────────────
+- name: "PLAY 5 | Install and configure Grafana"
+  hosts: dashboards
+  become: true
+  vars_files:
+    - config.yaml
+  tags: [monitoring, grafana]
+
+  roles:
+    - role: grafana

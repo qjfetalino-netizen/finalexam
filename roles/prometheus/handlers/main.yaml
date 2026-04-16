@@ -1,0 +1,8 @@
+---
+# roles/prometheus/handlers/main.yaml
+
+- name: Restart Prometheus
+  ansible.builtin.systemd:
+    name: prometheus
+    state: restarted
+    daemon_reload: true
